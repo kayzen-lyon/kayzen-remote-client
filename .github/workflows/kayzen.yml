@@ -44,8 +44,21 @@ jobs:
       - name: Analyze (errors only)
         working-directory: flutter
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
-      - name: Draw the screens
-        if: ${{ hashFiles('flutter/test/kayzen_test.dart') != '' }}
+
+  screens:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - working-directory: flutter
+        run: flutter pub get --enforce-lockfile
+      - name: Test and draw the screens
         working-directory: flutter
         run: flutter test --update-goldens test/kayzen_test.dart
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -53,7 +66,6 @@ jobs:
         with:
           name: screens
           path: flutter/test/screens
-          if-no-files-found: ignore
 
   windows:
     needs: bridge
