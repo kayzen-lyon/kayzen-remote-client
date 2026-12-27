@@ -9,7 +9,7 @@ export 'common/widgets/keyboard_shortcuts/shortcut_constants.dart';
 const int kMaxVirtualDisplayCount = 4;
 const int kAllVirtualDisplay = -1;
 
-const double kDesktopRemoteTabBarHeight = 28.0;
+const double kDesktopRemoteTabBarHeight = 44.0;
 const int kInvalidWindowId = -1;
 const int kMainWindowId = 0;
 
@@ -377,8 +377,8 @@ extension StringExtension on String {
   String get nonBreaking => replaceAll(' ', String.fromCharCode($nbsp));
 }
 
-const Size kConnectionManagerWindowSizeClosedChat = Size(300, 490);
-const Size kConnectionManagerWindowSizeOpenChat = Size(700, 490);
+const Size kConnectionManagerWindowSizeClosedChat = Size(400, 490);
+const Size kConnectionManagerWindowSizeOpenChat = Size(800, 490);
 // Tabbar transition duration, now we remove the duration
 const Duration kTabTransitionDuration = Duration.zero;
 const double kEmptyMarginTop = 50;

@@ -8,6 +8,7 @@ import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/models/input_model.dart';
+import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/desktop/pages/remote_page.dart';
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
@@ -136,13 +137,19 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
       body: DesktopTab(
         controller: tabController,
         onWindowCloseButton: handleWindowCloseButton,
-        tail: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _RelativeMouseModeHint(tabController: tabController),
-            const AddButton(),
-          ],
-        ),
+        tail: Obx(() {
+          final state = tabController.state.value;
+          if (state.tabs.isEmpty) return const SizedBox.shrink();
+          final id = state.selectedTabInfo.key;
+          // Read so that the buttons appear once the session is connected.
+          ConnectionTypeState.find(id).secure.value;
+          return KayzenSessionActions(
+              key: ValueKey(id),
+              id: id,
+              ffi: Get.isRegistered<FFI>(tag: id)
+                  ? Get.find<FFI>(tag: id)
+                  : null);
+        }),
         selectedBorderColor: MyTheme.accent,
         pageViewBuilder: (pageView) => pageView,
         labelGetter: DesktopTab.tablabelGetter,
@@ -194,25 +201,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
               ],
             );
 
-            return Listener(
-              onPointerDown: (e) {
-                if (e.kind != ui.PointerDeviceKind.mouse) {
-                  return;
-                }
-                final remotePage = tabController.state.value.tabs
-                    .firstWhere((tab) => tab.key == key)
-                    .page as RemotePage;
-                if (remotePage.ffi.ffiModel.pi.isSet.isTrue && e.buttons == 2) {
-                  showRightMenu(
-                    (CancelFunc cancelFunc) {
-                      return _tabMenuBuilder(key, cancelFunc);
-                    },
-                    target: e.position,
-                  );
-                }
-              },
-              child: tab,
-            );
+            return tab;
           }
         }),
       ),

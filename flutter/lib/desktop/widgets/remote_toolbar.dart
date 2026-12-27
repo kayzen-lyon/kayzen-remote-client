@@ -7,6 +7,8 @@ import 'package:flutter_hbb/common/widgets/audio_input.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
 import 'package:flutter_hbb/common/widgets/keyboard_shortcuts/display.dart';
 import 'package:flutter_hbb/common/widgets/toolbar.dart';
+import 'package:flutter_hbb/kayzen/glue.dart';
+import 'package:flutter_hbb/kayzen/views.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/consts.dart';
@@ -691,7 +693,8 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
         return const SizedBox.shrink();
       }
       // If toolbar is hidden, return empty widget
-      if (hide.value) {
+      // The buttons are in the title bar, except in full screen.
+      if (stateGlobal.fullscreen.isFalse) {
         return const SizedBox.shrink();
       }
       final edge = _edge.value;
@@ -803,60 +806,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
   Widget _buildToolbar(
       BuildContext context, _ToolbarEdge edge, bool isHorizontal) {
     final List<Widget> toolbarItems = [];
-    toolbarItems.add(_PinMenu(state: widget.state));
-    toolbarItems.add(Obx(() {
-      final privacyModeState = PrivacyModeState.find(widget.id);
-      if ((privacyModeState.isEmpty ||
-              allowDisplaySwitchInPrivacyMode(pi, privacyModeState.value)) &&
-          pi.displaysCount.value > 1 &&
-          mainGetLocalBoolOptionSync(kOptionAllowMonitorSwitchMainToolbar)) {
-        return _MainMonitorSwitchButton(id: widget.id, ffi: widget.ffi);
-      } else {
-        return const Offstage();
-      }
-    }));
-    if (!isWebDesktop) {
-      toolbarItems.add(_MobileActionMenu(ffi: widget.ffi));
-    }
-
-    toolbarItems.add(Obx(() {
-      final privacyModeState = PrivacyModeState.find(widget.id);
-      if ((privacyModeState.isEmpty ||
-              allowDisplaySwitchInPrivacyMode(pi, privacyModeState.value)) &&
-          pi.displaysCount.value > 1) {
-        return _MonitorMenu(
-            id: widget.id,
-            ffi: widget.ffi,
-            edge: edge,
-            setRemoteState: widget.setRemoteState);
-      } else {
-        return Offstage();
-      }
-    }));
-
-    toolbarItems
-        .add(_ControlMenu(id: widget.id, ffi: widget.ffi, state: widget.state));
-    if (bind.mainGetBuildinOption(key: kOptionHideToolbarDisplaySettings) !=
-        'Y') {
-      toolbarItems.add(_DisplayMenu(
-        id: widget.id,
-        ffi: widget.ffi,
-        state: widget.state,
-        setFullscreen: _setFullscreen,
-      ));
-    }
-    // Do not show keyboard for camera connection type.
-    if (widget.ffi.connType == ConnType.defaultConn &&
-        bind.mainGetBuildinOption(key: kOptionHideToolbarKeyboardSettings) !=
-            'Y') {
-      toolbarItems.add(_KeyboardMenu(id: widget.id, ffi: widget.ffi));
-    }
-    toolbarItems.add(_ChatMenu(id: widget.id, ffi: widget.ffi));
-    if (!isWeb) {
-      toolbarItems.add(_VoiceCallMenu(id: widget.id, ffi: widget.ffi));
-    }
-    if (!isWeb) toolbarItems.add(_RecordMenu());
-    toolbarItems.add(_CloseMenu(id: widget.id, ffi: widget.ffi));
+    toolbarItems.add(KayzenSessionActions(id: widget.id, ffi: widget.ffi));
     final toolbarBorderRadius = BorderRadius.all(Radius.circular(4.0));
     // innerAxis: how the toolbar icons themselves flow.
     // outerAxis: how the toolbar block and the handle stack against each other
@@ -934,6 +884,41 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
               backgroundColor:
                   Theme.of(context).menuBarTheme.style?.backgroundColor)),
     );
+  }
+}
+
+/// The buttons of a session. [ffi] is null until the page of the session exists.
+class KayzenSessionActions extends StatelessWidget {
+  final String id;
+  final FFI? ffi;
+
+  const KayzenSessionActions({Key? key, required this.id, required this.ffi})
+      : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final roomy = MediaQuery.of(context).size.width >= 860;
+    return Obx(() {
+      final fullscreen = stateGlobal.fullscreen.isTrue;
+      final ffi = this.ffi;
+      final pi = ffi?.ffiModel.pi;
+      final connected = pi != null && pi.isSet.isTrue;
+      final screens = connected ? pi.displaysCount.value : 0;
+      return KzSessionBar(
+        connected: connected && roomy,
+        fullscreen: fullscreen,
+        onNextScreen: screens > 1 ? _MonitorCycle(id, ffi!).next : null,
+        onFiles: () => connect(context, id,
+            loginMethod: kKayzenLogin, isFileTransfer: true),
+        onMessage: () {
+          final chat = ffi!.chatModel;
+          chat.changeCurrentKey(MessageKey(ffi.id, ChatModel.clientModeID));
+          chat.toggleChatOverlay();
+        },
+        onFullscreen: () => stateGlobal.setFullscreen(!fullscreen),
+        onEnd: () => closeConnection(id: id),
+      );
+    });
   }
 }
 

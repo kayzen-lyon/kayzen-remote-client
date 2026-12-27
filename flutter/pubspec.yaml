@@ -157,8 +157,18 @@ flutter:
   # To add assets to your application, add an assets section, like this:
   assets:
     - assets/
+    - assets/kayzen/
 
   fonts:
+    - family: Outfit
+      fonts:
+        - asset: assets/kayzen/Outfit-Bold.ttf
+          weight: 700
+    - family: Plus Jakarta Sans
+      fonts:
+        - asset: assets/kayzen/PlusJakartaSans-Regular.ttf
+        - asset: assets/kayzen/PlusJakartaSans-Bold.ttf
+          weight: 700
     - family: GestureIcons
       fonts:
         - asset: assets/gestures.ttf

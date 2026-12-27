@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
+import 'package:flutter_hbb/kayzen/views.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_hbb/models/cm_file_model.dart';
 import 'package:flutter_hbb/utils/platform_channel.dart';
@@ -362,26 +363,8 @@ class ConnectionManagerState extends State<ConnectionManager>
 
 Widget buildConnectionCard(Client client) {
   return Consumer<ServerModel>(
-    builder: (context, value, child) => Column(
-      mainAxisAlignment: MainAxisAlignment.start,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      key: ValueKey(client.id),
-      children: [
-        _CmHeader(client: client),
-        client.type_() == ClientType.file ||
-                client.type_() == ClientType.portForward ||
-                client.type_() == ClientType.terminal ||
-                client.disconnected
-            ? Offstage()
-            : _PrivilegeBoard(client: client),
-        Expanded(
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: _CmControlPanel(client: client),
-          ),
-        )
-      ],
-    ).paddingSymmetric(vertical: 4.0, horizontal: 8.0),
+    builder: (context, value, child) =>
+        _KayzenVisit(key: ValueKey(client.id), client: client),
   );
 }
 
@@ -413,6 +396,59 @@ class _CloseButton extends StatelessWidget {
       splashColor: Colors.transparent,
       hoverColor: Colors.transparent,
     );
+  }
+}
+
+class _KayzenVisit extends StatefulWidget {
+  final Client client;
+
+  const _KayzenVisit({Key? key, required this.client}) : super(key: key);
+
+  @override
+  State<_KayzenVisit> createState() => _KayzenVisitState();
+}
+
+class _KayzenVisitState extends State<_KayzenVisit>
+    with AutomaticKeepAliveClientMixin {
+  Client get client => widget.client;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      gFFI.serverModel.tabController.onSelected?.call(client.id.toString());
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    // `checkClickTime` ignores the clicks that come from the remote person.
+    return Obx(() => KzVisitView(
+          name: client.name.isEmpty ? client.peerId : client.name,
+          state: client.disconnected
+              ? KzVisit.ended
+              : client.authorized
+                  ? KzVisit.inProgress
+                  : KzVisit.asking,
+          files: client.type_() == ClientType.file,
+          unread: client.unreadChatMessageCount.value > 0,
+          onAccept: () => checkClickTime(client.id,
+              () => gFFI.serverModel.sendLoginResponse(client, true)),
+          onStop: () => checkClickTime(
+              client.id, () => bind.cmCloseConnection(connId: client.id)),
+          onMessage: () => checkClickTime(
+              client.id,
+              () => gFFI.chatModel
+                  .toggleCMChatPage(MessageKey(client.peerId, client.id))),
+          onClose: () async {
+            await bind.cmRemoveDisconnectedConnection(connId: client.id);
+            if (await bind.cmGetClientsLength() == 0) windowManager.close();
+          },
+        ));
   }
 }
 

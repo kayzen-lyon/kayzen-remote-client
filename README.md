@@ -1,3 +1,16 @@
+# Kayzen Remote
+
+Logiciel d'aide à distance pour Windows : un numéro à donner, un clic sur « Accepter », c'est tout.
+Site : https://remote.kayzen-lyon.com
+
+Ce programme est dérivé de [RustDesk](https://github.com/rustdesk/rustdesk) 1.5.5, copyright Purslane Tech Pte. Ltd. et ses contributeurs, et distribué sous la même licence, la [GNU AGPL v3](LICENCE). Kayzen Lyon l'a modifié à partir du 27 décembre 2026 ; Kayzen Remote n'est ni édité ni approuvé par RustDesk. Nos ajouts sont dans `src/kayzen.rs` et `flutter/lib/kayzen/` ; l'historique Git montre toutes les autres modifications.
+
+This program is a modified version of RustDesk 1.5.5, under the same AGPL v3 licence. It is not published or endorsed by RustDesk.
+
+Fabrication : `.github/workflows/kayzen.yml`.
+
+---
+
 <p align="center">
   <img src="res/logo-header.svg" alt="RustDesk - Your remote desktop"><br>
   <a href="#raw-steps-to-build">Build</a> •
