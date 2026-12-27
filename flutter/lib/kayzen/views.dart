@@ -89,7 +89,7 @@ class KzButton extends StatelessWidget {
       style: ButtonStyle(
         backgroundColor: WidgetStateProperty.resolveWith((s) =>
             s.contains(WidgetState.disabled)
-                ? background.withOpacity(.5)
+                ? background.withOpacity(background.opacity / 2)
                 : background),
         foregroundColor: WidgetStatePropertyAll(foreground),
         overlayColor: WidgetStatePropertyAll(tone == KzTone.quiet
@@ -276,10 +276,8 @@ class _KzHomeViewState extends State<KzHomeView> {
                 fontFeatures: const [FontFeature.tabularFigures()]),
             decoration: InputDecoration(
               hintText: '000 000 000',
-              hintStyle: _title.copyWith(
-                  fontSize: 27,
-                  color: const Color(0xFF6B7788),
-                  fontWeight: FontWeight.w400),
+              hintStyle:
+                  const TextStyle(fontSize: 25, color: Color(0xFF6B7788)),
               filled: true,
               fillColor: Colors.white,
               hoverColor: Colors.white,
@@ -338,7 +336,7 @@ class KzMessage extends StatelessWidget {
       this.note,
       this.waiting = false,
       this.actions = const [],
-      this.titleSize = 28});
+      this.titleSize = 25});
 
   @override
   Widget build(BuildContext context) {
@@ -391,6 +389,7 @@ class KzWaitingView extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: KzMessage(
           waiting: true,
+          titleSize: 28,
           title: kz('En attente de son accord', 'Waiting for their consent'),
           text: kz(
               'La personne doit cliquer sur « Accepter » sur son écran.',

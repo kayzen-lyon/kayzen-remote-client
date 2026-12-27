@@ -85,6 +85,7 @@ void main() {
       await t.enterText(find.byType(TextField), s);
       await t.tap(find.text('Se connecter'));
       await t.pump();
+      await t.pump(const Duration(seconds: 1));
     }
 
     await attempt('12');

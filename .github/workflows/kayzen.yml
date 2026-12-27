@@ -85,11 +85,13 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
-      - uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          architecture: x64
+      - name: Install flutter
+        # Not subosito/flutter-action: it needs `unzip`, which the image no longer has.
+        run: |
+          $f = "C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64"
+          git clone -q --depth 1 -b ${{ env.FLUTTER_VERSION }} https://github.com/flutter/flutter.git $f
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$f/bin" | Out-File $env:GITHUB_PATH -Append
 
       - name: Replace engine with rustdesk custom flutter engine
         run: |
