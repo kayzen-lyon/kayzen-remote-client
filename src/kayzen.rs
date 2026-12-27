@@ -83,10 +83,10 @@ const HARD_SETTINGS: &[(&str, &str)] = &[
 pub fn apply() {
     *config::APP_NAME.write().unwrap() = APP_NAME.to_owned();
     for (map, values) in [
-        (&config::OVERWRITE_SETTINGS, SETTINGS),
-        (&config::OVERWRITE_LOCAL_SETTINGS, LOCAL_SETTINGS),
-        (&config::BUILTIN_SETTINGS, BUILTIN_SETTINGS),
-        (&config::HARD_SETTINGS, HARD_SETTINGS),
+        (&*config::OVERWRITE_SETTINGS, SETTINGS),
+        (&*config::OVERWRITE_LOCAL_SETTINGS, LOCAL_SETTINGS),
+        (&*config::BUILTIN_SETTINGS, BUILTIN_SETTINGS),
+        (&*config::HARD_SETTINGS, HARD_SETTINGS),
     ] {
         let mut map = map.write().unwrap();
         for (k, v) in values {
