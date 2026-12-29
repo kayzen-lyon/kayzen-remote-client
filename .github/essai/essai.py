@@ -1,6 +1,6 @@
 """Trial between two throwaway Windows machines: one is helped, the other helps.
 Usage: python essai.py helped|helper [number]. Screenshots and result go to ./shots."""
-import os, re, subprocess, sys, time
+import ctypes, os, re, subprocess, sys, time
 from pathlib import Path
 import pyautogui
 import pyperclip
@@ -56,6 +56,16 @@ def names():
     return [t.replace("\n", " / ") for t, _ in elements() if t]
 
 
+def keys(text):
+    """Presses keys with their position on the keyboard, as a real keyboard does (pyautogui leaves it out)."""
+    u = ctypes.windll.user32
+    for c in text:
+        vk = u.VkKeyScanW(ord(c)) & 0xFF
+        for up in (0, 2):
+            u.keybd_event(vk, u.MapVirtualKeyW(vk, 0), up, 0)
+            time.sleep(0.05)
+
+
 def helped():
     subprocess.Popen(["KayzenRemote.exe"])
     n = None
@@ -96,7 +106,7 @@ def accept():
         seen = names()
         if any(MESSAGE in t for t in seen):
             ok("message")
-        if "accepted" in done and not any("can see your screen" in t for t in seen):
+        if "accepted" in done and not {"Stop", "Accept"} & set(seen):
             ok("ended")
             say("windows after the end:", seen)
             break
@@ -108,10 +118,10 @@ def accept():
 def helper(n):
     subprocess.Popen(["KayzenRemote.exe"])
     time.sleep(25)
-    subprocess.run(["taskkill", "/F", "/IM", "KayzenRemote.exe"])
-    time.sleep(3)
-    exe = Path(os.environ["LOCALAPPDATA"]) / "kayzenremote" / "KayzenRemote.exe"
-    subprocess.Popen([str(exe), "--connect", n])
+    click("000 000 000")
+    pyautogui.write(n, interval=0.1)
+    shot("number")
+    click("Connect")
     for _ in range(40):
         time.sleep(3); shot("helper")
         if "Full screen" in names():
@@ -125,7 +135,7 @@ def helper(n):
 
     pyautogui.click(300, 350)
     time.sleep(2)
-    pyautogui.write(TEXT, interval=0.1)
+    keys(TEXT)
     time.sleep(6); shot("helper-typed")
 
     step("Write a message")
@@ -135,7 +145,7 @@ def helper(n):
     time.sleep(6); shot("helper-message")
 
     (Path.home() / FILE).write_text(TEXT)
-    step("Send a file", 25)
+    step("Send a file", 40)
     say(names())
     step(FILE)
     step("Send", 15)
