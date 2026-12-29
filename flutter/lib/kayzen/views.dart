@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 class Kz {
   static const action = Color(0xFFB7481F);
@@ -19,9 +20,10 @@ class Kz {
   static const line = Color(0xFF7D8CA1);
   static const ok = Color(0xFF047756);
   static const focus = Color(0xFF2F94C6);
-  static const error = Color(0xFFB3261E);
+  static const error = Color(0xFFB81E1E);
 
-  static const homeSize = Size(900, 500);
+  static const homeSize = Size(900, 560);
+  static const website = 'https://remote.kayzen-lyon.com';
   static const source = 'https://github.com/kayzen-lyon/kayzen-remote-client';
 }
 
@@ -41,11 +43,67 @@ bool isKayzenNumber(String s) {
 String formatNumber(String s) =>
     s.replaceAllMapped(RegExp(r'\d{3}(?=\d)'), (m) => '${m[0]} ');
 
+/// The number inside a copied message or link, if there is one.
+String? findNumber(String s) {
+  for (final m in RegExp(r'(?<!\d)[6-9]\d{2}[ \u00a0]?\d{3}[ \u00a0]?\d{3}(?!\d)')
+      .allMatches(s)) {
+    final digits = m[0]!.replaceAll(RegExp(r'\D'), '');
+    if (isKayzenNumber(digits)) return digits;
+  }
+  return null;
+}
+
+/// The number of a `kayzenremote://` link. Such a link comes from a web page:
+/// nothing else in it is ever used.
+String? numberOfLink(String link) {
+  final number =
+      RegExp(r'^kayzenremote:/*(\d{9})/?$').firstMatch(link.trim())?[1];
+  return number != null && isKayzenNumber(number) ? number : null;
+}
+
+/// Page that sends the number, or opens the program with it. What follows `#` stays in the browser.
+String linkOf(String number) => '${Kz.website}/n#$number';
+
+String messageOf(String number) => kz(
+    "Bonjour, pouvez-vous m'aider sur mon ordinateur ?\n"
+        'Mon numéro Kayzen Remote : ${formatNumber(number)}\n'
+        'Ouvrez ce lien : ${linkOf(number)}',
+    'Hello, can you help me with my computer?\n'
+        'My Kayzen Remote number: ${formatNumber(number)}\n'
+        'Open this link: ${linkOf(number)}');
+
+/// Plain words for what ended a connection: title and text. null: show the original message.
+(String, String)? plainProblem(String text) {
+  if (text.contains('Closed manually by the peer')) {
+    return (
+      kz("C'est terminé", 'It is over'),
+      kz("La personne a refusé ou arrêté l'aide. Voyez avec elle avant de recommencer.",
+          'The person refused or stopped the help. Check with them before trying again.')
+    );
+  }
+  if (text.contains('Remote desktop is offline') ||
+      text.contains('ID does not exist')) {
+    return (
+      kz('Ordinateur introuvable', 'Computer not found'),
+      kz('Vérifiez que Kayzen Remote est ouvert sur son écran, puis relisez le numéro ensemble.',
+          'Check that Kayzen Remote is open on their screen, then read the number together.')
+    );
+  }
+  return null;
+}
+
 class _NumberFormatter extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(
       TextEditingValue oldValue, TextEditingValue newValue) {
     String digits(String s) => s.replaceAll(RegExp(r'\D'), '');
+    // A whole message or link was pasted: keep the number in it.
+    final found = newValue.text.length > 11 ? findNumber(newValue.text) : null;
+    if (found != null) {
+      final text = formatNumber(found);
+      return TextEditingValue(
+          text: text, selection: TextSelection.collapsed(offset: text.length));
+    }
     var all = digits(newValue.text);
     if (all.length > 9) all = all.substring(0, 9);
     final end = newValue.selection.end.clamp(0, newValue.text.length);
@@ -104,14 +162,14 @@ class KzButton extends StatelessWidget {
             s.contains(WidgetState.focused)
                 ? const BorderSide(color: Kz.focus, width: 3)
                 : BorderSide.none),
-        shape: WidgetStatePropertyAll(RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(height > 40 ? 12 : 8))),
+        shape: const WidgetStatePropertyAll(StadiumBorder()),
         textStyle: WidgetStatePropertyAll(TextStyle(
             fontFamily: 'Outfit',
             fontWeight: FontWeight.w700,
             fontSize: fontSize)),
       ),
-      child: Text(label, maxLines: 1, softWrap: false),
+      child: Text(label,
+          maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis),
     );
   }
 }
@@ -122,14 +180,30 @@ class KzHomeView extends StatefulWidget {
 
   /// null while connecting to the server.
   final bool? online;
+
+  /// A number that was copied, offered in one click.
+  final String? copied;
+
+  /// People already helped: number and name, the last one first.
+  final List<(String, String)> recent;
+
+  /// Number that arrives from a link.
+  final ValueNotifier<String?>? incoming;
   final void Function(String number) onConnect;
+  final VoidCallback onEmail;
+  final VoidCallback onWhatsApp;
   final VoidCallback onLicences;
 
   const KzHomeView(
       {super.key,
       required this.number,
       required this.online,
+      this.copied,
+      this.recent = const [],
+      this.incoming,
       required this.onConnect,
+      required this.onEmail,
+      required this.onWhatsApp,
       required this.onLicences});
 
   @override
@@ -143,7 +217,30 @@ class _KzHomeViewState extends State<KzHomeView> {
   bool _copied = false;
 
   @override
+  void initState() {
+    super.initState();
+    widget.incoming?.addListener(_receiveLink);
+    _receiveLink();
+  }
+
+  void _receiveLink() {
+    final number = widget.incoming?.value;
+    if (number == null) return;
+    widget.incoming!.value = null;
+    _fill(number);
+  }
+
+  /// Puts a number in the field. The person still clicks on "Connect".
+  void _fill(String number) {
+    _field.text = formatNumber(number);
+    _field.selection = TextSelection.collapsed(offset: _field.text.length);
+    if (mounted) setState(() => _error = null);
+    _focus.requestFocus();
+  }
+
+  @override
   void dispose() {
+    widget.incoming?.removeListener(_receiveLink);
     _field.dispose();
     _focus.dispose();
     super.dispose();
@@ -189,7 +286,7 @@ class _KzHomeViewState extends State<KzHomeView> {
     final ready = widget.online == true && widget.number.isNotEmpty;
     return Container(
       color: Kz.navyDeep,
-      padding: const EdgeInsets.fromLTRB(38, 38, 38, 28),
+      padding: const EdgeInsets.fromLTRB(34, 34, 34, 24),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(kz("Recevoir de l'aide", 'Get help'),
             style: _title.copyWith(fontSize: 25, color: Colors.white)),
@@ -198,7 +295,7 @@ class _KzHomeViewState extends State<KzHomeView> {
             kz('Donnez ce numéro à la personne qui vous aide.',
                 'Give this number to the person helping you.'),
             style: const TextStyle(fontSize: 16, color: Kz.onNavy)),
-        const SizedBox(height: 44),
+        const SizedBox(height: 20),
         SizedBox(
           height: 56,
           child: ready
@@ -223,15 +320,61 @@ class _KzHomeViewState extends State<KzHomeView> {
                       style: const TextStyle(fontSize: 18, color: Colors.white)),
                 ),
         ),
-        const SizedBox(height: 14),
-        KzButton(
-            _copied
-                ? kz('Numéro copié', 'Number copied')
-                : kz('Copier le numéro', 'Copy the number'),
-            onPressed: ready ? _copy : null,
-            tone: KzTone.onNavy,
-            height: 44,
-            fontSize: 16),
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final (label, onPressed) in [
+            (
+              _copied
+                  ? kz('Numéro copié', 'Number copied')
+                  : kz('Copier le numéro', 'Copy the number'),
+              _copy
+            ),
+            ('E-mail', widget.onEmail),
+            ('WhatsApp', widget.onWhatsApp),
+          ])
+            KzButton(label,
+                onPressed: ready ? onPressed : null,
+                tone: KzTone.onNavy,
+                height: 44,
+                fontSize: 14),
+        ]),
+        const Spacer(),
+        if (ready)
+          Row(children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                  color: Colors.white, borderRadius: BorderRadius.circular(16)),
+              child: QrImageView(
+                data: linkOf(widget.number),
+                size: 120,
+                padding: EdgeInsets.zero,
+                semanticsLabel: kz('Code à scanner avec votre téléphone',
+                    'Code to scan with your phone'),
+                eyeStyle: const QrEyeStyle(
+                    eyeShape: QrEyeShape.square, color: Kz.navyDeep),
+                dataModuleStyle: const QrDataModuleStyle(
+                    dataModuleShape: QrDataModuleShape.square,
+                    color: Kz.navyDeep),
+              ),
+            ),
+            const SizedBox(width: 18),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(kz('Avec votre téléphone', 'With your phone'),
+                        style: _title.copyWith(
+                            fontSize: 17, color: Colors.white)),
+                    const SizedBox(height: 4),
+                    Text(
+                        kz('Scannez ce code pour envoyer le numéro par message.',
+                            'Scan this code to send the number in a message.'),
+                        style: const TextStyle(
+                            fontSize: 15, height: 1.45, color: Kz.onNavy)),
+                  ]),
+            ),
+          ]),
         const Spacer(),
         Text(
             kz('Personne ne peut entrer sans votre accord.',
@@ -242,23 +385,38 @@ class _KzHomeViewState extends State<KzHomeView> {
   }
 
   Widget _help() {
+    final copied =
+        widget.copied == _field.text.replaceAll(' ', '') ? null : widget.copied;
     OutlineInputBorder border(Color c, double w) => OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide(color: c, width: w));
     return Container(
       color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(38, 38, 38, 28),
+      padding: const EdgeInsets.fromLTRB(34, 34, 34, 24),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(kz("Aider quelqu'un", 'Help someone'),
             style: _title.copyWith(fontSize: 25)),
         const SizedBox(height: 4),
         Text(kz('Demandez-lui son numéro.', 'Ask for their number.'),
             style: const TextStyle(fontSize: 16, color: Kz.muted)),
-        const SizedBox(height: 36),
-        Text(kz('Son numéro', 'Their number'),
-            style: const TextStyle(
-                fontSize: 16, fontWeight: FontWeight.w700, color: Kz.text)),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
+        SizedBox(
+          height: 44,
+          child: Row(children: [
+            Text(kz('Son numéro', 'Their number'),
+                style: const TextStyle(
+                    fontSize: 16, fontWeight: FontWeight.w700, color: Kz.text)),
+            const Spacer(),
+            if (copied != null)
+              KzButton(
+                  kz('Coller ${formatNumber(copied)}',
+                      'Paste ${formatNumber(copied)}'),
+                  onPressed: () => _fill(copied),
+                  height: 40,
+                  fontSize: 14),
+          ]),
+        ),
+        const SizedBox(height: 4),
         Semantics(
           label: kz('Son numéro, 9 chiffres', 'Their number, 9 digits'),
           child: TextField(
@@ -267,9 +425,7 @@ class _KzHomeViewState extends State<KzHomeView> {
             keyboardType: TextInputType.number,
             inputFormatters: [_NumberFormatter()],
             onSubmitted: (_) => _connect(),
-            onChanged: (_) {
-              if (_error != null) setState(() => _error = null);
-            },
+            onChanged: (_) => setState(() => _error = null),
             cursorColor: Kz.navy,
             style: _title.copyWith(
                 fontSize: 27,
@@ -292,9 +448,9 @@ class _KzHomeViewState extends State<KzHomeView> {
         KzButton(kz('Se connecter', 'Connect'),
             onPressed: widget.online == true ? _connect : null,
             tone: KzTone.action,
-            height: 60,
+            height: 56,
             fontSize: 19),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Semantics(
           liveRegion: true,
           child: Text(_error ?? '',
@@ -302,6 +458,30 @@ class _KzHomeViewState extends State<KzHomeView> {
                   fontSize: 15, fontWeight: FontWeight.w700, color: Kz.error)),
         ),
         const Spacer(),
+        if (widget.recent.isNotEmpty) ...[
+          Text(kz('Déjà aidés', 'Already helped'),
+              style: const TextStyle(
+                  fontSize: 15, fontWeight: FontWeight.w700, color: Kz.text)),
+          const SizedBox(height: 8),
+          Row(children: [
+            for (final (number, name) in widget.recent)
+              Flexible(
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Tooltip(
+                    message: formatNumber(number),
+                    child: KzButton(name,
+                        onPressed: widget.online == true
+                            ? () => widget.onConnect(number)
+                            : null,
+                        height: 44,
+                        fontSize: 15),
+                  ),
+                ),
+              ),
+          ]),
+          const Spacer(),
+        ],
         Align(
           alignment: Alignment.centerRight,
           child: InkWell(
@@ -412,6 +592,9 @@ class KzVisitView extends StatelessWidget {
   final VoidCallback onMessage;
   final VoidCallback onClose;
 
+  /// Lets the helper use the security windows of Windows. null: already allowed, or impossible.
+  final VoidCallback? onAdmin;
+
   const KzVisitView(
       {super.key,
       required this.name,
@@ -421,7 +604,8 @@ class KzVisitView extends StatelessWidget {
       required this.onAccept,
       required this.onStop,
       required this.onMessage,
-      required this.onClose});
+      required this.onClose,
+      this.onAdmin});
 
   @override
   Widget build(BuildContext context) {
@@ -465,6 +649,13 @@ class KzVisitView extends StatelessWidget {
                   onPressed: onMessage),
             KzButton(kz('Arrêter', 'Stop'),
                 onPressed: onStop, tone: KzTone.action),
+            if (!files && onAdmin != null)
+              KzButton(
+                  kz('Autoriser les fenêtres de sécurité',
+                      'Allow security windows'),
+                  onPressed: onAdmin,
+                  height: 44,
+                  fontSize: 15),
           ],
         );
       case KzVisit.ended:

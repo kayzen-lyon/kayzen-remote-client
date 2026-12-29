@@ -42,11 +42,22 @@ void main() {
       find.byType(MaterialApp), matchesGoldenFile('screens/$name.png'));
 
   KzHomeView home(
-          {bool? online = true, void Function(String)? onConnect}) =>
+          {bool? online = true,
+          void Function(String)? onConnect,
+          String? copied,
+          List<(String, String)> recent = const [],
+          ValueNotifier<String?>? incoming,
+          VoidCallback? onEmail,
+          VoidCallback? onWhatsApp}) =>
       KzHomeView(
           number: mine,
           online: online,
+          copied: copied,
+          recent: recent,
+          incoming: incoming,
           onConnect: onConnect ?? (_) {},
+          onEmail: onEmail ?? () {},
+          onWhatsApp: onWhatsApp ?? () {},
           onLicences: () {});
 
   test('numbers', () {
@@ -58,11 +69,35 @@ void main() {
     expect(formatNumber('123456789'), '123 456 789');
   });
 
+  test('numbers in messages and links', () {
+    expect(findNumber(messageOf(other)), other);
+    expect(findNumber(linkOf(other)), other);
+    expect(findNumber('Tel. 06 12 34 56 78, 700000000'), isNull);
+    expect(numberOfLink('kayzenremote://$other'), other);
+    expect(numberOfLink('kayzenremote://$other/'), other);
+    for (final bad in [
+      '',
+      'kayzenremote://700000000',
+      'kayzenremote://$other?password=x',
+      'kayzenremote://file-transfer/$other',
+      'rustdesk://$other',
+    ]) {
+      expect(numberOfLink(bad), isNull, reason: bad);
+    }
+  });
+
+  test('plain words for the end of a connection', () {
+    expect(plainProblem('Closed manually by the peer')!.$1, "C'est terminé");
+    expect(plainProblem('Remote desktop is offline')!.$1,
+        'Ordinateur introuvable');
+    expect(plainProblem('Timeout'), isNull);
+  });
+
   for (final french in [true, false]) {
     testWidgets('home, french: $french', (t) async {
       kzFrench = french;
       addTearDown(() => kzFrench = true);
-      await show(t, home(), const Size(900, 456));
+      await show(t, home(), const Size(900, 516));
       await draw(french ? '1-home' : '1-home-en');
     });
   }
@@ -70,7 +105,7 @@ void main() {
   testWidgets('home without connection', (t) async {
     String? called;
     await show(t, home(online: false, onConnect: (n) => called = n),
-        const Size(900, 456));
+        const Size(900, 516));
     expect(find.text('600 000 000'), findsNothing);
     await t.tap(find.text('Se connecter'));
     expect(called, isNull);
@@ -80,7 +115,7 @@ void main() {
   testWidgets('only a right number connects', (t) async {
     String? called;
     await show(
-        t, home(onConnect: (n) => called = n), const Size(900, 456));
+        t, home(onConnect: (n) => called = n), const Size(900, 516));
     Future<void> attempt(String s) async {
       await t.enterText(find.byType(TextField), s);
       await t.tap(find.text('Se connecter'));
@@ -98,6 +133,67 @@ void main() {
     await draw('1-home-error');
     await attempt(' ${formatNumber(other)} x');
     expect(called, other);
+  });
+
+  testWidgets('one click: send, paste, already helped, link', (t) async {
+    final calls = <String>[];
+    final incoming = ValueNotifier<String?>(null);
+    await show(
+        t,
+        home(
+            onConnect: calls.add,
+            copied: other,
+            recent: [(mine, 'Marie'), (other, 'Ordinateur-de-Jean-Christophe')],
+            incoming: incoming,
+            onEmail: () => calls.add('mail'),
+            onWhatsApp: () => calls.add('whatsapp')),
+        const Size(900, 516));
+    await draw('1-home-recent');
+    await t.tap(find.text('E-mail'));
+    await t.tap(find.text('WhatsApp'));
+    await t.tap(find.text('Marie'));
+    expect(calls, ['mail', 'whatsapp', mine]);
+
+    final paste = 'Coller ${formatNumber(other)}';
+    await t.tap(find.text(paste));
+    await t.pump();
+    expect(find.text(paste), findsNothing);
+    await t.tap(find.text('Se connecter'));
+    expect(calls.last, other);
+
+    final third = '${97 * 9000000 + 1}';
+    incoming.value = third;
+    await t.pump();
+    expect(find.text(formatNumber(third)), findsOneWidget);
+    expect(incoming.value, isNull);
+    expect(calls.length, 4, reason: 'a link never connects by itself');
+  });
+
+  testWidgets('a pasted message fills in the number', (t) async {
+    await show(t, home(), const Size(900, 516));
+    await t.enterText(find.byType(TextField), 'Le 12 : ${messageOf(other)}');
+    await t.pump();
+    expect(find.text(formatNumber(other)), findsOneWidget);
+    await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('security windows', (t) async {
+    var allowed = false;
+    await show(
+        t,
+        KzVisitView(
+            name: 'Kayzen Lyon',
+            state: KzVisit.inProgress,
+            files: false,
+            onAccept: () {},
+            onStop: () {},
+            onMessage: () {},
+            onClose: () {},
+            onAdmin: () => allowed = true),
+        const Size(396, 442));
+    await draw('3-visit-inProgress-admin');
+    await t.tap(find.text('Autoriser les fenêtres de sécurité'));
+    expect(allowed, isTrue);
   });
 
   testWidgets('waiting', (t) async {

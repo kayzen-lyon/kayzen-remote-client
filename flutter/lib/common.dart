@@ -39,6 +39,8 @@ import 'desktop/pages/file_manager_page.dart' as desktop_file_manager;
 import 'desktop/pages/view_camera_page.dart' as desktop_view_camera;
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
 import 'models/model.dart';
+import 'kayzen/glue.dart';
+import 'kayzen/views.dart';
 import 'models/platform_model.dart';
 
 import 'package:flutter_hbb/native/win32.dart'
@@ -1241,6 +1243,21 @@ void msgBox(SessionID sessionId, String type, String title, String text,
     }
   }
 
+  final problem = reconnect == null ? plainProblem(text) : null;
+  if (problem != null) {
+    dialogManager.show((setState, close, context) => CustomAlertDialog(
+        title: null,
+        content: Padding(
+            padding: const EdgeInsets.all(12),
+            child: KzMessage(title: problem.$1, text: problem.$2, actions: [
+              KzButton(kz('Fermer', 'Close'),
+                  onPressed: submit, tone: KzTone.action)
+            ])),
+        onSubmit: submit,
+        onCancel: submit));
+    return;
+  }
+
   cancel() {
     dialogManager.dismissAll();
   }
@@ -2256,6 +2273,12 @@ setEnvTerminalAdmin() {
 
 // uri link handler
 bool handleUriLink({List<String>? cmdArgs, Uri? uri, String? uriString}) {
+  if (isDesktop) {
+    // Kayzen Remote: a link only fills in a number. The main window always shows.
+    openKayzenLink(uri?.toString() ?? uriString ?? cmdArgs?.firstOrNull);
+    windowOnTop(null);
+    return false;
+  }
   List<String>? args;
   if (cmdArgs != null && cmdArgs.isNotEmpty) {
     args = cmdArgs;

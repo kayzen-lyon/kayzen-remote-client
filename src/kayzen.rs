@@ -98,6 +98,25 @@ pub fn apply() {
     }
 }
 
+/// Makes the `kayzenremote://` links of the website open this program, for this Windows user only.
+#[cfg(windows)]
+pub fn register_link() {
+    let register = || -> std::io::Result<()> {
+        let command = format!("\"{}\" \"%1\"", std::env::current_exe()?.display());
+        let scheme = crate::get_uri_prefix().replace("://", "");
+        let (key, _) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+            .create_subkey(format!("Software\\Classes\\{scheme}"))?;
+        key.set_value("", &format!("URL:{APP_NAME}"))?;
+        key.set_value("URL Protocol", &"")?;
+        key.create_subkey("shell\\open\\command")?
+            .0
+            .set_value("", &command)
+    };
+    if let Err(e) = register() {
+        log::error!("link not registered: {}", e);
+    }
+}
+
 /// Numbers of Kayzen Remote have 9 digits and leave a remainder of 1 when divided by 97.
 /// The server recognises them that way, and most typing mistakes are caught before connecting.
 /// `flutter/lib/kayzen/views.dart` and the server hold the same rule.

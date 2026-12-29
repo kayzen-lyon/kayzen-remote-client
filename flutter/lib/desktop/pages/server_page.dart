@@ -448,6 +448,12 @@ class _KayzenVisitState extends State<_KayzenVisit>
             await bind.cmRemoveDisconnectedConnection(connId: client.id);
             if (await bind.cmGetClientsLength() == 0) windowManager.close();
           },
+          onAdmin: gFFI.serverModel.showElevation && bind.cmCanElevate()
+              ? () => checkClickTime(client.id, () {
+                    gFFI.serverModel.setShowElevation(false);
+                    bind.cmElevatePortable(connId: client.id);
+                  })
+              : null,
         ));
   }
 }

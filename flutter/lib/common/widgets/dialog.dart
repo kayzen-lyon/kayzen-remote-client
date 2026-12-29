@@ -1157,16 +1157,16 @@ void showWaitUacDialog(
   dialogManager.show(
       tag: '$sessionId-wait-uac',
       (setState, close, context) => CustomAlertDialog(
-            title: null,
-            content: msgboxContent(type, 'Wait', 'wait_accept_uac_tip'),
-            actions: [
-              dialogButton(
-                'OK',
-                icon: Icon(Icons.done_rounded),
-                onPressed: close,
-              ),
-            ],
-          ));
+          title: null,
+          content: KzMessage(
+              waiting: true,
+              title: kz('En attente de son accord', 'Waiting for their consent'),
+              text: kz(
+                  "Windows lui pose une question. La personne doit répondre « Oui » sur son écran.",
+                  'Windows is asking them a question. The person must answer "Yes" on their screen.'),
+              actions: [
+                KzButton(kz('Fermer', 'Close'), onPressed: close),
+              ])));
 }
 
 // Another username && password dialog?
@@ -1351,43 +1351,42 @@ void showOnBlockDialog(
       dialogManager.existing('$sessionId-request-elevation')) {
     return;
   }
-  dialogManager.show(tag: '$sessionId-$type', (setState, close, context) {
-    void submit() {
-      close();
-      showRequestElevationDialog(sessionId, dialogManager);
-    }
-
-    return CustomAlertDialog(
-      title: null,
-      content: msgboxContent(type, title,
-          "${translate(text)}${type.contains('uac') ? '\n' : '\n\n'}${translate('request_elevation_tip')}"),
-      actions: [
-        dialogButton('Wait', onPressed: close, isOutline: true),
-        dialogButton('Request Elevation', onPressed: submit),
-      ],
-      onSubmit: submit,
-      onCancel: close,
-    );
-  });
+  _showSecurityWindow(
+      sessionId,
+      type,
+      kz('Une fenêtre de sécurité vous bloque',
+          'A security window is blocking you'),
+      kz('Windows la protège. Demandez à la personne de vous autoriser : elle répondra « Oui » sur son écran.',
+          'Windows protects it. Ask the person to allow you: they answer "Yes" on their screen.'),
+      dialogManager);
 }
 
 void showElevationError(SessionID sessionId, String type, String title,
+        String text, OverlayDialogManager dialogManager) =>
+    _showSecurityWindow(
+        sessionId,
+        type,
+        kz("L'autorisation n'a pas été donnée", 'Permission was not given'),
+        translate(text),
+        dialogManager);
+
+/// Only the person who is helped can answer: no name or password is ever asked here.
+void _showSecurityWindow(SessionID sessionId, String type, String title,
     String text, OverlayDialogManager dialogManager) {
   dialogManager.show(tag: '$sessionId-$type', (setState, close, context) {
     void submit() {
       close();
-      showRequestElevationDialog(sessionId, dialogManager);
+      bind.sessionElevateDirect(sessionId: sessionId);
+      showWaitUacDialog(sessionId, dialogManager, 'wait-uac');
     }
 
     return CustomAlertDialog(
       title: null,
-      content: msgboxContent(type, title, text),
-      actions: [
-        dialogButton('Cancel', onPressed: () {
-          close();
-        }, isOutline: true),
-        if (text != 'No permission') dialogButton('Retry', onPressed: submit),
-      ],
+      content: KzMessage(title: title, text: text, actions: [
+        KzButton(kz('Plus tard', 'Later'), onPressed: close),
+        KzButton(kz("Demander l'autorisation", 'Ask for permission'),
+            onPressed: submit, tone: KzTone.action),
+      ]),
       onSubmit: submit,
       onCancel: close,
     );

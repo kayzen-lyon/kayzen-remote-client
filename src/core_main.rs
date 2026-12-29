@@ -216,7 +216,10 @@ pub fn core_main() -> Option<CoreMainAction> {
         crate::platform::elevate_or_run_as_system(click_setup, _is_elevate, _is_run_as_system);
         return None;
     }
-    if args.is_empty() || crate::common::is_empty_uni_link(&args[0]) {
+    // Kayzen Remote: a link opens the first window, with its number filled in.
+    if args.is_empty() || args[0].starts_with(&crate::get_uri_prefix()) {
+        #[cfg(windows)]
+        crate::kayzen::register_link();
         #[cfg(target_os = "macos")]
         {
             crate::platform::macos::try_remove_temp_update_dir(None);
