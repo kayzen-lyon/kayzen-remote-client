@@ -118,9 +118,18 @@ def accept():
 def helper(n):
     subprocess.Popen(["KayzenRemote.exe"])
     time.sleep(25)
-    click("000 000 000")
-    pyautogui.write(n, interval=0.1)
+    # The first look at the window only wakes up its accessible names.
+    for _ in range(10):
+        if click("000 000 000"):
+            break
+        time.sleep(1)
+    else:
+        raise SystemExit("number field not found")
+    time.sleep(1)
+    keys(n)
+    time.sleep(1)
     shot("number")
+    say("number typed:", [t for t in names() if "9 digits" in t])
     click("Connect")
     for _ in range(40):
         time.sleep(3); shot("helper")
