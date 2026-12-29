@@ -44,7 +44,7 @@ def elements():
 
 def click(name, last=False):
     """Clicks a button found by its accessible name, like a person would: with the mouse."""
-    found = [e for t, e in elements() if name in t.split("\n")]
+    found = [e for t, e in elements() if name in t.split("\n") or t.startswith(name + ".")]
     if not found:
         return False
     p = found[-1 if last else 0].rectangle().mid_point()
@@ -103,6 +103,9 @@ def accept():
             ok("typed")
         if [f for f in [Path.home() / FILE, *Path.home().glob("*/" + FILE)] if f.exists() and f.read_text() == TEXT]:
             ok("file")
+            # The person who is helped ends everything, one click per window tab.
+            if click("Stop"):
+                ok("stopped")
         seen = names()
         if any(MESSAGE in t for t in seen):
             ok("message")
@@ -111,7 +114,7 @@ def accept():
             say("windows after the end:", seen)
             break
         time.sleep(3)
-    missing = {"accepted", "typed", "file", "message", "ended"} - done
+    missing = {"accepted", "typed", "file", "message", "stopped", "ended"} - done
     assert not missing, f"missing: {missing}"
 
 
@@ -156,6 +159,10 @@ def helper(n):
     (Path.home() / FILE).write_text(TEXT)
     step("Send a file", 40)
     say(names())
+    pyautogui.moveTo(180, 600)
+    for _ in range(10):
+        pyautogui.scroll(-600)
+    time.sleep(2)
     step(FILE)
     step("Send", 15)
     say(names())
