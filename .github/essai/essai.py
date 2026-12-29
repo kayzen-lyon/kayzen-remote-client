@@ -10,6 +10,8 @@ pyautogui.FAILSAFE = False
 shots = Path("shots"); shots.mkdir(exist_ok=True)
 start = time.time()
 TEXT = "kayzen 123"
+MESSAGE = "bonjour 456"
+FILE = "a-kayzen-essai.txt"
 
 
 def shot(name):
@@ -29,20 +31,28 @@ def number():
     return n if len(n) == 9 else None
 
 
-def click(name):
-    """Clicks a button found by its accessible name, like a person would: with the mouse."""
+def elements():
     for w in Desktop(backend="uia").windows():
         try:
-            if "kayzen" not in (w.window_text() + w.class_name()).lower() and "FLUTTER" not in w.class_name():
-                continue
-            for e in w.descendants():
-                if e.window_text().strip().split("\n")[0] == name:
-                    r = e.rectangle().mid_point()
-                    pyautogui.click(r.x, r.y)
-                    return True
+            if "FLUTTER" in w.class_name():
+                for e in w.descendants():
+                    yield e.window_text().strip(), e
         except Exception as e:
             say("window skipped:", e)
-    return False
+
+
+def click(name, last=False):
+    """Clicks a button found by its accessible name, like a person would: with the mouse."""
+    found = [e for t, e in elements() if name in t.split("\n")]
+    if not found:
+        return False
+    p = found[-1 if last else 0].rectangle().mid_point()
+    pyautogui.click(p.x, p.y)
+    return True
+
+
+def names():
+    return [t.replace("\n", " / ") for t, _ in elements() if t]
 
 
 def helped():
@@ -61,29 +71,37 @@ def helped():
 
 def accept():
     subprocess.Popen(["notepad.exe"])
-    accepted = False
-    typed = False
-    end = time.time() + 420
+    time.sleep(3)
+    Desktop(backend="win32").window(class_name="Notepad").move_window(40, 5, 560, 500)
+    done = set()
+    end = time.time() + 400
+
+    def ok(step):
+        if step not in done:
+            done.add(step); say("OK", step); shot("OK-" + step)
+
     while time.time() < end:
-        if not accepted and click("Accept"):
-            accepted = True
-            say("clicked Accept")
-            # The program refuses remote clicks on its own window, so Notepad goes in front.
-            note = Desktop(backend="win32").window(class_name="Notepad")
-            note.move_window(40, 60, 560, 500)
-            note.set_focus()
+        if click("Accept"):
+            ok("accepted")
+            time.sleep(2)
+            # The program refuses remote clicks on its own window: Notepad goes in front.
+            pyautogui.click(250, 20)
         shot("helped")
-        if accepted:
-            note = Desktop(backend="win32").windows(class_name="Notepad")
-            if note and TEXT in note[0].children()[0].window_text():
-                say("text typed from the other computer received")
-                typed = True
-                for _ in range(12):
-                    time.sleep(5); shot("helped-after")
-                break
-        time.sleep(4)
-    assert accepted, "request never shown or not clicked"
-    assert typed, "text from the other computer never received"
+        note = Desktop(backend="win32").windows(class_name="Notepad")
+        if note and TEXT in note[0].children()[0].window_text():
+            ok("typed")
+        if [f for f in Path.home().rglob(FILE) if f.read_text() == TEXT]:
+            ok("file")
+        seen = names()
+        if any(MESSAGE in t for t in seen):
+            ok("message")
+        if "accepted" in done and not any("can see your screen" in t for t in seen):
+            ok("ended")
+            say("windows after the end:", seen)
+            break
+        time.sleep(3)
+    missing = {"accepted", "typed", "file", "message", "ended"} - done
+    assert not missing, f"missing: {missing}"
 
 
 def helper(n):
@@ -95,13 +113,29 @@ def helper(n):
     subprocess.Popen([str(exe), "--connect", n])
     for _ in range(9):
         time.sleep(5); shot("helper")
+
+    def step(name, wait=6, **k):
+        say(name, "clicked" if click(name, **k) else "NOT FOUND")
+        time.sleep(wait); shot("helper-" + re.sub(r"\W", "-", name))
+
     pyautogui.click(300, 350)
     time.sleep(2)
     pyautogui.write(TEXT, interval=0.1)
     time.sleep(6); shot("helper-typed")
-    for name in ("Send a file", "End"):
-        say(name, "clicked" if click(name) else "NOT FOUND")
-        time.sleep(8); shot("helper-" + name.replace(" ", "-"))
+
+    step("Write a message")
+    say(names())
+    pyautogui.write(MESSAGE, interval=0.1)
+    pyautogui.press("enter")
+    time.sleep(6); shot("helper-message")
+
+    (Path.home() / FILE).write_text(TEXT)
+    step("Send a file", 25)
+    say(names())
+    step(FILE)
+    step("Send", 15)
+    say(names())
+    step("End")
 
 
 {"helped": helped, "accept": accept, "helper": lambda: helper(sys.argv[2])}[sys.argv[1]]()
