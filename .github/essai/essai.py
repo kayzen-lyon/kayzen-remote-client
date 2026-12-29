@@ -68,13 +68,18 @@ def accept():
         if not accepted and click("Accept"):
             accepted = True
             say("clicked Accept")
+            # The program refuses remote clicks on its own window, so Notepad goes in front.
+            note = Desktop(backend="win32").window(class_name="Notepad")
+            note.move_window(40, 60, 560, 500)
+            note.set_focus()
         shot("helped")
         if accepted:
             note = Desktop(backend="win32").windows(class_name="Notepad")
             if note and TEXT in note[0].children()[0].window_text():
                 say("text typed from the other computer received")
                 typed = True
-                time.sleep(15); shot("helped-end")
+                for _ in range(12):
+                    time.sleep(5); shot("helped-after")
                 break
         time.sleep(4)
     assert accepted, "request never shown or not clicked"
@@ -88,15 +93,15 @@ def helper(n):
     time.sleep(3)
     exe = Path(os.environ["LOCALAPPDATA"]) / "kayzenremote" / "KayzenRemote.exe"
     subprocess.Popen([str(exe), "--connect", n])
-    for _ in range(12):
+    for _ in range(9):
         time.sleep(5); shot("helper")
-    w, h = pyautogui.size()
-    pyautogui.click(w // 2, h // 2)
+    pyautogui.click(300, 350)
     time.sleep(2)
-    for _ in range(4):
-        pyautogui.write(TEXT, interval=0.1)
-        time.sleep(4); shot("helper-typed")
-    time.sleep(20); shot("helper-end")
+    pyautogui.write(TEXT, interval=0.1)
+    time.sleep(6); shot("helper-typed")
+    for name in ("Send a file", "End"):
+        say(name, "clicked" if click(name) else "NOT FOUND")
+        time.sleep(8); shot("helper-" + name.replace(" ", "-"))
 
 
 {"helped": helped, "accept": accept, "helper": lambda: helper(sys.argv[2])}[sys.argv[1]]()
