@@ -121,31 +121,18 @@ def accept():
 def helper(n):
     subprocess.Popen(["KayzenRemote.exe"])
     time.sleep(25)
-    # The first look at the window only wakes up its accessible names.
-    for _ in range(10):
-        if click("000 000 000"):
-            break
-        time.sleep(1)
-    else:
-        raise SystemExit("number field not found")
-    time.sleep(1)
-    keys(n)
-    time.sleep(1)
-    shot("number")
-    say("number typed:", [t for t in names() if "9 digits" in t])
-    # A link of the website replaces what is in the field, without connecting.
-    pyautogui.press("backspace", presses=9)
-    time.sleep(1)
+    # A link of the website fills in the number, whether the program is open or not. Nothing is typed.
+    shot("link-before")
     os.startfile(f"kayzenremote://{n}")
     time.sleep(6)
-    shot("link")
-    pyautogui.hotkey("ctrl", "a"); pyautogui.hotkey("ctrl", "c")
-    time.sleep(1)
-    linked = re.sub(r"\D", "", pyperclip.paste())
-    say("OK link" if linked == n else f"link NOT OK: {linked}")
-    if linked != n:
-        click("000 000 000"); keys(n)
-    time.sleep(1)
+    shot("link-program-open")
+    subprocess.run(["taskkill", "/F", "/IM", "KayzenRemote.exe"])
+    time.sleep(3)
+    os.startfile(f"kayzenremote://{n}")
+    time.sleep(25)
+    shot("link-program-closed")
+    names()
+    time.sleep(2)
     click("Connect")
     for _ in range(40):
         time.sleep(3); shot("helper")
