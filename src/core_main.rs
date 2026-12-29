@@ -217,7 +217,7 @@ pub fn core_main() -> Option<CoreMainAction> {
         return None;
     }
     // Kayzen Remote: a link opens the first window, with its number filled in.
-    if args.is_empty() || args[0].starts_with(&crate::get_uri_prefix()) {
+    if args.is_empty() || args[0].starts_with(crate::get_uri_prefix().trim_end_matches('/')) {
         #[cfg(windows)]
         crate::kayzen::register_link();
         #[cfg(target_os = "macos")]
