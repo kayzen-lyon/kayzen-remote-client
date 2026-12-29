@@ -1,0 +1,61 @@
+# Trial of the published program between two throwaway Windows machines.
+name: Trial between two computers
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        default: v0.6.0-essai1
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  trial:
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [helped, helper]
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/essai
+      - name: Download the published program
+        run: |
+          pip install -q pyautogui pillow pywinauto
+          gh release download "$VERSION" -R "$GITHUB_REPOSITORY" -p 'KayzenRemote.exe*'
+          sha256sum -c KayzenRemote.exe.sha256
+      - if: matrix.role == 'helped'
+        run: python .github/essai/essai.py helped
+      - if: matrix.role == 'helped'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: number
+          path: number.txt
+      - if: matrix.role == 'helped'
+        run: python .github/essai/essai.py accept
+      - if: matrix.role == 'helper'
+        run: |
+          for i in $(seq 1 60); do
+            gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n number && break
+            sleep 5
+          done
+          python .github/essai/essai.py helper "$(cat number.txt)"
+      - if: always()
+        run: cp -r "$APPDATA/Kayzen Remote/log" shots/log || true
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: shots-${{ matrix.role }}
+          path: shots

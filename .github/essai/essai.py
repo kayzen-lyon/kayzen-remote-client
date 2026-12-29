@@ -1,0 +1,98 @@
+"""Trial between two throwaway Windows machines: one is helped, the other helps.
+Usage: python essai.py helped|helper [number]. Screenshots and result go to ./shots."""
+import os, re, subprocess, sys, time
+from pathlib import Path
+import pyautogui
+from pywinauto import Desktop
+
+pyautogui.FAILSAFE = False
+shots = Path("shots"); shots.mkdir(exist_ok=True)
+start = time.time()
+TEXT = "kayzen 123"
+
+
+def shot(name):
+    pyautogui.screenshot(str(shots / f"{int(time.time() - start):04d}-{name}.png"))
+
+
+def say(*a):
+    print(f"[{time.time() - start:.0f}s]", *a, flush=True)
+
+
+def number():
+    for f in (Path(os.environ["APPDATA"]) / "Kayzen Remote").rglob("*.log"):
+        m = re.findall(r"new number (\d{9})", f.read_text(errors="replace"))
+        if m:
+            return m[-1]
+
+
+def click(name):
+    """Clicks a button found by its accessible name, like a person would: with the mouse."""
+    for w in Desktop(backend="uia").windows():
+        try:
+            if "kayzen" not in (w.window_text() + w.class_name()).lower() and "FLUTTER" not in w.class_name():
+                continue
+            for e in w.descendants():
+                if e.window_text().strip().split("\n")[0] == name:
+                    r = e.rectangle().mid_point()
+                    pyautogui.click(r.x, r.y)
+                    return True
+        except Exception as e:
+            say("window skipped:", e)
+    return False
+
+
+def helped():
+    subprocess.Popen(["KayzenRemote.exe"])
+    for _ in range(60):
+        time.sleep(2)
+        if number():
+            break
+    n = number()
+    say("number", n)
+    shot("ready")
+    assert n, "no number"
+    Path("number.txt").write_text(n)
+
+
+def accept():
+    subprocess.Popen(["notepad.exe"])
+    accepted = False
+    typed = False
+    end = time.time() + 420
+    while time.time() < end:
+        if not accepted and click("Accept"):
+            accepted = True
+            say("clicked Accept")
+        shot("helped")
+        if accepted:
+            note = Desktop(backend="win32").windows(class_name="Notepad")
+            if note and TEXT in note[0].children()[0].window_text():
+                say("text typed from the other computer received")
+                typed = True
+                time.sleep(15); shot("helped-end")
+                break
+        time.sleep(4)
+    assert accepted, "request never shown or not clicked"
+    assert typed, "text from the other computer never received"
+
+
+def helper(n):
+    subprocess.Popen(["KayzenRemote.exe"])
+    time.sleep(25)
+    subprocess.run(["taskkill", "/F", "/IM", "KayzenRemote.exe"])
+    time.sleep(3)
+    exe = Path(os.environ["LOCALAPPDATA"]) / "kayzenremote" / "KayzenRemote.exe"
+    subprocess.Popen([str(exe), "--connect", n])
+    for _ in range(12):
+        time.sleep(5); shot("helper")
+    w, h = pyautogui.size()
+    pyautogui.click(w // 2, h // 2)
+    time.sleep(2)
+    for _ in range(4):
+        pyautogui.write(TEXT, interval=0.1)
+        time.sleep(4); shot("helper-typed")
+    time.sleep(20); shot("helper-end")
+
+
+{"helped": helped, "accept": accept, "helper": lambda: helper(sys.argv[2])}[sys.argv[1]]()
