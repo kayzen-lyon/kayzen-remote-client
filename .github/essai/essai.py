@@ -34,7 +34,8 @@ def number():
 def elements():
     for w in Desktop(backend="uia").windows():
         try:
-            if "FLUTTER" in w.class_name():
+            about = (w.window_text() + w.class_name()).lower()
+            if "flutter" in about or "kayzen" in about:
                 for e in w.descendants():
                     yield e.window_text().strip(), e
         except Exception as e:
@@ -90,7 +91,7 @@ def accept():
         note = Desktop(backend="win32").windows(class_name="Notepad")
         if note and TEXT in note[0].children()[0].window_text():
             ok("typed")
-        if [f for f in Path.home().rglob(FILE) if f.read_text() == TEXT]:
+        if [f for f in [Path.home() / FILE, *Path.home().glob("*/" + FILE)] if f.exists() and f.read_text() == TEXT]:
             ok("file")
         seen = names()
         if any(MESSAGE in t for t in seen):
@@ -111,8 +112,12 @@ def helper(n):
     time.sleep(3)
     exe = Path(os.environ["LOCALAPPDATA"]) / "kayzenremote" / "KayzenRemote.exe"
     subprocess.Popen([str(exe), "--connect", n])
-    for _ in range(9):
-        time.sleep(5); shot("helper")
+    for _ in range(40):
+        time.sleep(3); shot("helper")
+        if "Full screen" in names():
+            break
+    say("connected:", names())
+    time.sleep(8)
 
     def step(name, wait=6, **k):
         say(name, "clicked" if click(name, **k) else "NOT FOUND")
