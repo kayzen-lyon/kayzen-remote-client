@@ -33,7 +33,7 @@ jobs:
           sparse-checkout: .github/essai
       - name: Download the published program
         run: |
-          pip install -q pyautogui pillow pywinauto
+          pip install -q pyautogui pyperclip pillow pywinauto
           gh release download "$VERSION" -R "$GITHUB_REPOSITORY" -p 'KayzenRemote.exe*'
           sha256sum -c KayzenRemote.exe.sha256
       - if: matrix.role == 'helped'
@@ -51,6 +51,7 @@ jobs:
             gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n number && break
             sleep 5
           done
+          test -s number.txt
           python .github/essai/essai.py helper "$(cat number.txt)"
       - if: always()
         run: cp -r "$APPDATA/Kayzen Remote/log" shots/log || true

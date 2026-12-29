@@ -3,6 +3,7 @@ Usage: python essai.py helped|helper [number]. Screenshots and result go to ./sh
 import os, re, subprocess, sys, time
 from pathlib import Path
 import pyautogui
+import pyperclip
 from pywinauto import Desktop
 
 pyautogui.FAILSAFE = False
@@ -20,10 +21,12 @@ def say(*a):
 
 
 def number():
-    for f in (Path(os.environ["APPDATA"]) / "Kayzen Remote").rglob("*.log"):
-        m = re.findall(r"new number (\d{9})", f.read_text(errors="replace"))
-        if m:
-            return m[-1]
+    """Clicks "Copy the number", then reads the clipboard."""
+    if not click("Copy the number"):
+        pyautogui.click(190, 387)
+    time.sleep(1)
+    n = re.sub(r"\D", "", pyperclip.paste())
+    return n if len(n) == 9 else None
 
 
 def click(name):
@@ -44,11 +47,12 @@ def click(name):
 
 def helped():
     subprocess.Popen(["KayzenRemote.exe"])
-    for _ in range(60):
-        time.sleep(2)
-        if number():
+    n = None
+    for _ in range(12):
+        time.sleep(5)
+        n = number()
+        if n:
             break
-    n = number()
     say("number", n)
     shot("ready")
     assert n, "no number"
